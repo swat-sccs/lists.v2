@@ -11,20 +11,23 @@ const ITEMS_PER_PAGE = 10;
 const ROLE_MEMBER = 1;
 const ROLE_OWNER = 2;
 
-// Get list_ids where user has a specific role
-export async function getUserListIds(
-  email?: string,
-  role?: number
-): Promise<string[]> {
+// Get list_ids where the signed-in user has a specific role (member by default).
+// This file is "use server", so every export is callable from the browser: never
+// accept an email from the caller, or anyone could enumerate others' lists.
+export async function getUserListIds(role?: number): Promise<string[]> {
   const session = await auth();
-  if (!session) return [];
   const userEmail = session?.user?.email;
+  if (!userEmail) return [];
+  return listIdsForEmail(userEmail, role === ROLE_OWNER ? ROLE_OWNER : ROLE_MEMBER);
+}
+
+async function listIdsForEmail(email: string, role: number): Promise<string[]> {
   let memberships;
   try {
     memberships = await prisma.member.findMany({
       where: {
-        address: { email: email ? email : userEmail },
-        ...(role !== undefined ? { role } : { role: ROLE_MEMBER }),
+        address: { email },
+        role,
       },
       select: { list_id: true },
     });
@@ -86,7 +89,7 @@ export async function searchMailLists(
           ? ROLE_MEMBER
           : undefined;
     if (role !== undefined) {
-      userListIds = await getUserListIds(userEmail, role);
+      userListIds = await listIdsForEmail(userEmail, role);
       if (userListIds.length === 0) {
         return { totalSize: 0, totalPages: 0, mailingLists: [] };
       }
