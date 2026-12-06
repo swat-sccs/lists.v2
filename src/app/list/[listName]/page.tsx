@@ -1,8 +1,9 @@
 //list/[listName]/page.tsx
 
+import { notFound } from "next/navigation";
 import { getMailList } from "@/app/actions/getMailList";
 import ListInfo from "@/app/components/ListInfo";
-import { Card } from "@heroui/card";
+
 export default async function List({
   params,
 }: {
@@ -10,14 +11,11 @@ export default async function List({
 }) {
   const { listName } = await params;
   const listData = await getMailList(listName);
+  if (!listData) notFound();
 
   return (
     <div className="flex flex-col gap-4 h-full ">
-      {listData ? (
-        <ListInfo mailingListInfo={listData} />
-      ) : (
-        <Card>No Data</Card>
-      )}
+      <ListInfo mailingListInfo={listData} />
     </div>
   );
 }
