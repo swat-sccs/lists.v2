@@ -1,14 +1,14 @@
 //components/ListInfo.tsx
 "use client";
 import { Card, CardBody, CardHeader, CardFooter } from "@heroui/card";
-import type { mailinglist } from "@/generated/prisma/client";
+import type { ListDetails } from "@/app/actions/getMailList";
 import { Divider } from "@heroui/divider";
 import { useEffect, useState } from "react";
 
 export default function ListInfo({
   mailingListInfo,
 }: {
-  mailingListInfo: ({ memberCount: number } & mailinglist) | null;
+  mailingListInfo: ListDetails | null;
 }) {
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [lastPostAt, setLastPostAt] = useState<string | null>(null);
