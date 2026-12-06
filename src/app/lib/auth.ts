@@ -37,7 +37,11 @@ declare module "next-auth/providers/keycloak" {
   }
 }
 function parseJwt(token: string) {
-  return JSON.parse(Buffer.from(token.split(".")[1], "base64").toString());
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString());
+  } catch {
+    return {};
+  }
 }
 // You'll need to import and pass this
 // to `NextAuth` in `app/api/auth/[...nextauth]/route.ts`
@@ -50,15 +54,14 @@ export const config = {
           tokens.access_token || ""
         );
 
-        let theRole;
-
-        if ("listsv2" in tokenData.resource_access) {
-          theRole = tokenData.resource_access.listsv2.roles.find(
-            (role: string) => role === "admin" || "user"
-          );
-        } else {
-          theRole = "user";
-        }
+        // `find(role => role === "admin" || "user")` always matched the first
+        // client role, so any role assigned in Keycloak was treated as the app
+        // role. Only an explicit "admin" client role grants admin.
+        const clientRoles: unknown = tokenData?.resource_access?.listsv2?.roles;
+        const theRole =
+          Array.isArray(clientRoles) && clientRoles.includes("admin")
+            ? "admin"
+            : "user";
 
         return {
           id: profile.sub,
