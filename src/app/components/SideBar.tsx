@@ -8,7 +8,7 @@ import DarkModeIcon from "@mui/icons-material/DarkMode";
 import SortIcon from "@mui/icons-material/Sort";
 import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import FilterListIcon from "@mui/icons-material/FilterList";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@heroui/button";
 import { useTheme } from "next-themes";
 import { Switch, Checkbox, CheckboxGroup } from "@heroui/react";
@@ -23,19 +23,12 @@ import {
 // Define the types for the component's props
 
 export const SideBar = () => {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [mounted, setMounted] = useState(false);
-  const { theme, setTheme } = useTheme();
-  const [isSelected, setIsSelected] = useState(false);
+  // resolvedTheme is undefined until next-themes has mounted on the client.
+  const { resolvedTheme, setTheme } = useTheme();
+  const isSelected = resolvedTheme === "dark";
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [membershipFilters, setMembershipFilters] = useState<string[]>([]);
-
-  // useEffect only runs on the client, so now we can safely show the UI
-  useEffect(() => {
-    setMounted(true);
-    setIsSelected(theme === "dark");
-  }, []);
 
   return (
     <Card className="min-h-full flex flex-col ">
@@ -138,11 +131,10 @@ export const SideBar = () => {
 
         <Switch
           isSelected={isSelected}
-          onValueChange={setIsSelected}
+          onValueChange={(dark) => setTheme(dark ? "dark" : "light")}
           color="primary"
           size="lg"
           className="px-6 py-3 items-center mt-auto mb-8"
-          onChange={() => setTheme(theme === "dark" ? "light" : "dark")}
           thumbIcon={({ isSelected, className }) =>
             isSelected ? (
               <DarkModeIcon className={className} />

@@ -143,7 +143,7 @@ export const MailList = ({ mailingLists, userData }: MailListProps) => {
         <Card className="p-4 hover:scale-102 transition-all duration-150">
           <CardBody className="flex flex-row justify-center">
             <h1 className="">
-              Oh no! We couldn't find any mailing lists at this time. Please
+              Oh no! We couldn&apos;t find any mailing lists at this time. Please
               check back later.
             </h1>
           </CardBody>
