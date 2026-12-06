@@ -9,7 +9,7 @@ import {Button, ButtonGroup} from "@heroui/button";
 import {Tabs, Tab} from "@heroui/tabs";
 import {MailmanMember} from "../types/types";
 import {useSession} from "next-auth/react";
-import {useEffect, useState} from "react";
+import {useState} from "react";
 import {useRouter, useSearchParams} from "next/navigation";
 
 type userData = {
@@ -29,14 +29,13 @@ type SearchProps = {
  */
 export const Search = ({userData, totalPageCount}: SearchProps) => {
   const {data: session, status} = useSession();
-  const [selected, setSelected] = useState("all");
   const [searchValue, setSearchValue] = useState("");
   const searchParams = useSearchParams();
   const router = useRouter();
   const params = new URLSearchParams(searchParams.toString());
+  const selected = searchParams.get("filter") || "all";
 
   const handleFilterChange = (filter: string) => {
-    setSelected(filter);
     params.set("filter", filter);
     params.set("page", "1"); // Reset to page 1 when filter changes
     router.push(`?${params.toString()}`);
@@ -52,10 +51,6 @@ export const Search = ({userData, totalPageCount}: SearchProps) => {
     params.set("page", "1"); // Reset to page 1 when filter changes
     router.push(`?${params.toString()}`);
   };
-
-  useEffect(() => {
-    setSelected(params.get("filter") || "all");
-  }, [searchParams]);
 
   return (
     <Card className="mb-5 py-3">

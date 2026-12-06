@@ -23,7 +23,10 @@ import { useEffect, useState } from "react";
  * when on a /list/[listName] page, otherwise shows "All Lists".
  */
 // Determine the title based on the current route
-const getTitle = async (pathname: string, params: any) => {
+const getTitle = async (
+  pathname: string,
+  params: ReturnType<typeof useParams>,
+) => {
   if (pathname?.startsWith("/") && params?.listName) {
     // Decode the list name in case it has URL encoding
     const listData = await getMailList(

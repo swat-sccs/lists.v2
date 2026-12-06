@@ -1,6 +1,6 @@
 import { MailList } from "@/app/components/MailList";
 import { MailListPagination } from "@/app/components/MailListPagination";
-import { getMailLists, getUserLists } from "@/app/actions/getMailLists";
+import { getUserLists } from "@/app/actions/getMailLists";
 import { searchMailLists, getUserListIds } from "@/app/actions/searchMailLists";
 import { Suspense } from "react";
 import { Spinner } from "@heroui/spinner";
@@ -34,7 +34,7 @@ async function fetchData({
 }
 
 async function loadMailmanUserData() {
-  let data: any = await getUserLists();
+  const data = (await getUserLists()) as UserData;
   const listIDs = await getUserListIds();
 
   data["listsIDs"] = listIDs;

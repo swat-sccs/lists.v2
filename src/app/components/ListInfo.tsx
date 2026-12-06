@@ -10,18 +10,14 @@ export default function ListInfo({
 }: {
   mailingListInfo: ListDetails | null;
 }) {
-  const [createdAt, setCreatedAt] = useState<string | null>(null);
-  const [lastPostAt, setLastPostAt] = useState<string | null>(null);
-
-  // Format dates on client side only to avoid hydration mismatch
-  useEffect(() => {
-    if (mailingListInfo?.created_at) {
-      setCreatedAt(new Date(mailingListInfo.created_at).toLocaleString());
-    }
-    if (mailingListInfo?.last_post_at) {
-      setLastPostAt(new Date(mailingListInfo.last_post_at).toLocaleString());
-    }
-  }, [mailingListInfo?.created_at, mailingListInfo?.last_post_at]);
+  // Dates are formatted in the viewer's locale/time zone, which can differ from
+  // the server render; suppressHydrationWarning on those nodes covers that.
+  const createdAt = mailingListInfo?.created_at
+    ? new Date(mailingListInfo.created_at).toLocaleString()
+    : null;
+  const lastPostAt = mailingListInfo?.last_post_at
+    ? new Date(mailingListInfo.last_post_at).toLocaleString()
+    : null;
 
   return (
     <Card className="p-4 h-full text-black dark:text-white">
@@ -46,9 +42,9 @@ export default function ListInfo({
 
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl">List Metrics</h1>
-          <p>Created: {createdAt ?? ""}</p>
+          <p suppressHydrationWarning>Created: {createdAt ?? ""}</p>
           {mailingListInfo?.last_post_at ? (
-            <p>Last Post: {lastPostAt ?? ""}</p>
+            <p suppressHydrationWarning>Last Post: {lastPostAt ?? ""}</p>
           ) : (
             <p>Last Post: None</p>
           )}
