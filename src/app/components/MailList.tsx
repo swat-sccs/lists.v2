@@ -8,7 +8,7 @@ import { Subscribe, Unsubscribe } from "../actions/subscribe";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { ScrollShadow } from "@heroui/react";
+import Link from "next/link";
 
 // Define the types for the component's props
 type MailListProps = {
@@ -69,22 +69,23 @@ export const MailList = ({ mailingLists, userData }: MailListProps) => {
             <CardBody
               key={list.list_id}
               onClick={() => router.push(`/list/${list.list_id}`)}
-              className="flex flex-row items-center gap-10 p-4"
+              className="flex flex-row items-center gap-4 sm:gap-10 p-4"
             >
-              <div>
+              <div className="hidden sm:block shrink-0">
                 <Image
-                  isBlurred
-                  alt="HeroUI Album Cover"
+                  alt=""
                   className="m-2"
-                  src="https://heroui.com/images/album-cover.png"
-                  width={100}
+                  src="/logos/logo_main.png"
+                  width={80}
                 />
               </div>
               <div className="grid grid-rows-2 w-full ">
-                <div className="row-span-1 flex flex-row justify-between items-center ">
-                  <div className="flex flex-row gap-4 items-center">
-                    <h3 className="text-lg font-semibold text-inherit">
-                      {list.display_name}
+                <div className="row-span-1 flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center ">
+                  <div className="flex flex-row flex-wrap gap-x-4 gap-y-1 items-center min-w-0">
+                    <h3 className="text-lg font-semibold text-inherit break-words">
+                      <Link href={`/list/${list.list_id}`} className="hover:underline">
+                        {list.display_name}
+                      </Link>
                     </h3>
 
                     <span className="text-xs text-inherit">
@@ -128,7 +129,7 @@ export const MailList = ({ mailingLists, userData }: MailListProps) => {
                   </div>
                 </div>
 
-                <p className="text-orange-600 text-sm">{list.fqdn_listname}</p>
+                <p className="text-orange-600 text-sm break-all">{list.fqdn_listname}</p>
 
                 <div>
                   <p className="text-sm max-h-10 text-ellipsis line-clamp-2">
