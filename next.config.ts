@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // The Dockerfile copies .next/standalone into the runtime image.
+  output: "standalone",
+  poweredByHeader: false,
 };
 
 export default nextConfig;
