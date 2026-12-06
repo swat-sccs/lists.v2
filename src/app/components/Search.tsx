@@ -54,7 +54,7 @@ export const Search = ({userData, totalPageCount}: SearchProps) => {
 
   return (
     <Card className="mb-5 py-3">
-      <CardBody className="flex flex-row justify-between items-center overflow-hidden">
+      <CardBody className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center overflow-hidden">
         <Tabs
           aria-label="View Options"
           color="primary"
@@ -73,7 +73,7 @@ export const Search = ({userData, totalPageCount}: SearchProps) => {
           )}
         </Tabs>
         <Input
-          className="w-96"
+          className="w-full sm:w-96"
           variant="flat"
           type="text"
           placeholder="Type to search..."
