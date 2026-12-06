@@ -9,12 +9,32 @@ type SubscriptionResult =
   | { status: "pending" }
   | { status: "error" };
 
-export async function Subscribe(listID: string) {
+// Mailman role enum value for a regular subscriber.
+const ROLE_MEMBER = 1;
+
+const mailmanAuth = () => ({
+  username: process.env.MAILMAN_USER || "",
+  password: process.env.MAILMAN_PASS || "",
+});
+
+function isValidListId(listID: unknown): listID is string {
+  return typeof listID === "string" && listID.length > 0 && listID.length <= 255;
+}
+
+export async function Subscribe(listID: string): Promise<SubscriptionResult> {
   const session = await auth();
   const userEmail = session?.user?.email;
-  if (!session || !userEmail) {
-    return { status: "error" } satisfies SubscriptionResult;
+  if (!session || !userEmail || !isValidListId(listID)) {
+    return { status: "error" };
   }
+
+  // Only advertised lists are offered in the UI; refuse anything else so this
+  // action cannot be used to join private lists directly.
+  const list = await prisma.mailinglist.findFirst({
+    where: { list_id: listID, advertised: true },
+    select: { id: true },
+  });
+  if (!list) return { status: "error" };
 
   const apiLink = `${process.env.MAILMAN_API ?? ""}members`;
   const data = {
@@ -22,21 +42,23 @@ export async function Subscribe(listID: string) {
     subscriber: userEmail,
     pre_verified: false,
     pre_confirmed: true,
-    pre_approved: true,
+    // Leave approval to the list's subscription policy so moderated lists
+    // still require an owner to accept the request.
+    pre_approved: false,
     send_welcome_message: true,
     display_name: session.user.name || "",
   };
 
   try {
-    await axios.post(apiLink, data, {
-      timeout: 2000,
-      auth: {
-        username: process.env.MAILMAN_USER || "",
-        password: process.env.MAILMAN_PASS || "",
-      },
+    const response = await axios.post(apiLink, data, {
+      timeout: 5000,
+      auth: mailmanAuth(),
     });
-    console.log(`${userEmail} subscribed successfully to ${listID}`);
-    return { status: "success" } satisfies SubscriptionResult;
+    // 202 + token_owner means Mailman is waiting on a confirmation or moderator.
+    if (response.status === 202 || response.data?.token_owner) {
+      return { status: "pending" };
+    }
+    return { status: "success" };
   } catch (error) {
     const responseData = axios.isAxiosError(error) ? error.response?.data : null;
     const detail =
@@ -45,49 +67,49 @@ export async function Subscribe(listID: string) {
     if (
       axios.isAxiosError(error) &&
       error.response?.status === 409 &&
-      detail.includes("Subscription request already pending")
+      detail?.includes("Subscription request already pending")
     ) {
-      return { status: "pending" } satisfies SubscriptionResult;
+      return { status: "pending" };
     }
 
     console.error("SUBSCRIBE ERROR:", responseData || error);
-    return { status: "error" } satisfies SubscriptionResult;
+    return { status: "error" };
   }
 }
 
-export async function Unsubscribe(listID: string) {
+export async function Unsubscribe(listID: string): Promise<SubscriptionResult> {
   const session = await auth();
   const userEmail = session?.user?.email;
-  if (session) {
-    const memberID = await prisma.member.findFirst({
-      where: {
-        list_id: listID,
-        address: { email: userEmail },
-      },
-    });
-    const api_link =
-      process.env.MAILMAN_API + `members/${memberID?.member_id}` || "";
-
-    await axios
-      .delete(api_link, {
-        timeout: 2000,
-        auth: {
-          username: process.env.MAILMAN_USER || "",
-          password: process.env.MAILMAN_PASS || "",
-        },
-      })
-      .then((response) => {
-        if (response.status === 201) {
-          console.log(userEmail + " Unsubscribed successfully " + listID);
-        }
-      })
-      .catch((error) => {
-        console.error(
-          "UNSUBSCRIBE ERROR:",
-          error.response?.data || error.message
-        );
-        return { status: "error" };
-      });
+  if (!session || !userEmail || !isValidListId(listID)) {
+    return { status: "error" };
   }
-  return { status: "success" };
+
+  // Only remove the regular subscription. Without the role filter this could
+  // delete the caller's owner or moderator record for the list instead.
+  const membership = await prisma.member.findFirst({
+    where: {
+      list_id: listID,
+      role: ROLE_MEMBER,
+      address: { email: userEmail },
+    },
+    select: { member_id: true },
+  });
+  if (!membership?.member_id) return { status: "error" };
+
+  try {
+    const response = await axios.delete(
+      `${process.env.MAILMAN_API ?? ""}members/${encodeURIComponent(membership.member_id)}`,
+      { timeout: 5000, auth: mailmanAuth() },
+    );
+    if (response.status === 202 || response.data?.token_owner) {
+      return { status: "pending" };
+    }
+    return { status: "success" };
+  } catch (error) {
+    console.error(
+      "UNSUBSCRIBE ERROR:",
+      axios.isAxiosError(error) ? error.response?.data || error.message : error,
+    );
+    return { status: "error" };
+  }
 }
