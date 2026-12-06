@@ -14,6 +14,7 @@ type SearchParams = Promise<{
 }>;
 interface getMailingListsResponse {
   totalSize?: number;
+  allCount?: number;
   mailingLists: MailingList[];
   totalPages: number;
   counts?: { owner: number; moderator: number; member: number; total: number };
@@ -23,14 +24,13 @@ const ITEMS_PER_PAGE = 10;
 async function fetchData({
   search,
   filter,
+  page,
 }: {
   search?: string;
   filter?: string;
-}) {
-  let mailingLists: getMailingListsResponse;
-
-  mailingLists = await searchMailLists(search, filter);
-  return mailingLists;
+  page: number;
+}): Promise<getMailingListsResponse> {
+  return searchMailLists(search, filter, page);
 }
 
 async function loadMailmanUserData() {
@@ -50,9 +50,9 @@ export default async function Home({
   const { page, filter, search } = await searchParams;
   const currentPage = Number(page) || 1;
   const userData: UserData = await loadMailmanUserData();
-  const mailingLists = await fetchData({ search, filter });
+  const mailingLists = await fetchData({ search, filter, page: currentPage });
 
-  const totalLists = mailingLists.totalSize || 0;
+  const totalLists = mailingLists.allCount || 0;
   const totalPages = mailingLists.totalPages || 0;
 
   return (

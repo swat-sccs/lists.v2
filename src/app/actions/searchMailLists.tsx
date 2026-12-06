@@ -67,14 +67,44 @@ function mapToMailingList(row: {
   };
 }
 
+type ListRow = {
+  list_name: string | null;
+  mail_host: string | null;
+  list_id: string | null;
+  display_name: string | null;
+  description: string | null;
+  advertised: boolean | null;
+  volume: number | null;
+  member_count: bigint;
+};
+
+// Turn free text into a prefix-matching tsquery. Punctuation is dropped so input
+// like "c++" or "a & b" cannot produce a to_tsquery syntax error.
+function toPrefixQuery(term: string): string {
+  return term
+    .slice(0, 200)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 0)
+    .slice(0, 10)
+    .map((word) => `${word}:*`)
+    .join(" & ");
+}
+
 export async function searchMailLists(
   term?: string,
-  filter?: string
+  filter?: string,
+  page: number = 1,
 ): Promise<{
+  /** Lists matching the current search and filter. */
   totalSize: number;
+  /** All advertised lists, for the "All" tab label. */
+  allCount: number;
   totalPages: number;
   mailingLists: MailingList[];
 }> {
+  const empty = { totalSize: 0, allCount: 0, totalPages: 0, mailingLists: [] };
+  const currentPage = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10_000) : 1;
+  const offset = (currentPage - 1) * ITEMS_PER_PAGE;
   const session = await auth();
 
   const userEmail = session?.user?.email;
@@ -91,124 +121,67 @@ export async function searchMailLists(
     if (role !== undefined) {
       userListIds = await listIdsForEmail(userEmail, role);
       if (userListIds.length === 0) {
-        return { totalSize: 0, totalPages: 0, mailingLists: [] };
+        return empty;
       }
     }
   }
-  let totalCount;
+  let allCount = 0;
   try {
-    totalCount = await prisma.mailinglist.count({
+    allCount = await prisma.mailinglist.count({
       where: {
         advertised: true,
       },
     });
   } catch (error) {
-    totalCount = 0;
-  }
-
-  // No search term - use raw SQL to include member_count
-  try {
-    if (!term || term.trim() === "") {
-      const listIdFilter = userListIds
-        ? Prisma.sql`AND list_id = ANY(${userListIds}::text[])`
-        : Prisma.empty;
-
-      const results = await prisma.$queryRaw<
-        Array<{
-          list_name: string | null;
-          mail_host: string | null;
-          list_id: string | null;
-          display_name: string | null;
-          description: string | null;
-          advertised: boolean | null;
-          volume: number | null;
-          member_count: bigint;
-        }>
-      >`
-      SELECT 
-        list_name, mail_host, list_id, display_name, description, advertised, volume,
-        (SELECT COUNT(*) FROM member WHERE member.list_id = mailinglist.list_id) as member_count
-      FROM mailinglist
-      WHERE advertised = true
-        ${listIdFilter}
-      ORDER BY list_name ASC
-      LIMIT ${ITEMS_PER_PAGE}
-    `;
-
-      return {
-        totalSize: totalCount,
-        totalPages: Math.ceil(totalCount / ITEMS_PER_PAGE),
-        mailingLists: results.map(mapToMailingList),
-      };
-    }
-  } catch (error) {
     console.error("searchMailLists ERROR:", error);
-    return { totalSize: 0, totalPages: 0, mailingLists: [] };
   }
 
-  // Format search term for PostgreSQL full-text search
-  const formattedTerm = term
-    .trim()
-    .split(/\s+/)
-    .filter((word) => word.length > 0)
-    .map((word) => `${word}:*`)
-    .join(" & ");
-
-  if (!formattedTerm) {
-    return { totalSize: 0, totalPages: 0, mailingLists: [] };
-  }
-
-  // Build dynamic SQL filter for list_ids
   const listIdFilter = userListIds
     ? Prisma.sql`AND list_id = ANY(${userListIds}::text[])`
     : Prisma.empty;
+  const formattedTerm = term ? toPrefixQuery(term) : "";
+  if (term?.trim() && !formattedTerm) {
+    return { ...empty, allCount };
+  }
+  const document = Prisma.sql`to_tsvector('english', COALESCE(list_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(description, ''))`;
+  const searchFilter = formattedTerm
+    ? Prisma.sql`AND ${document} @@ to_tsquery('english', ${formattedTerm})`
+    : Prisma.empty;
+  const ordering = formattedTerm
+    ? Prisma.sql`ORDER BY ts_rank(${document}, to_tsquery('english', ${formattedTerm})) DESC, list_name ASC`
+    : Prisma.sql`ORDER BY list_name ASC`;
 
-  // Run count and search queries in parallel
-  let countResult, results;
   try {
-    [countResult, results] = await Promise.all([
+    const [countResult, results] = await Promise.all([
       prisma.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*) as count
-      FROM mailinglist
-      WHERE advertised = true
-        ${listIdFilter}
-        AND to_tsvector('english', COALESCE(list_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(description, ''))
-            @@ to_tsquery('english', ${formattedTerm})
-    `,
-      prisma.$queryRaw<
-        Array<{
-          list_name: string | null;
-          mail_host: string | null;
-          list_id: string | null;
-          display_name: string | null;
-          description: string | null;
-          advertised: boolean | null;
-          volume: number | null;
-          member_count: bigint;
-        }>
-      >`
-      SELECT 
-        list_name, mail_host, list_id, display_name, description, advertised, volume,
-        (SELECT COUNT(*) FROM member WHERE member.list_id = mailinglist.list_id) as member_count
-      FROM mailinglist
-      WHERE advertised = true
-        ${listIdFilter}
-        AND to_tsvector('english', COALESCE(list_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(description, ''))
-            @@ to_tsquery('english', ${formattedTerm})
-      ORDER BY ts_rank(
-        to_tsvector('english', COALESCE(list_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(description, '')),
-        to_tsquery('english', ${formattedTerm})
-      ) DESC
-      LIMIT ${ITEMS_PER_PAGE}
-    `,
+        SELECT COUNT(*) as count
+        FROM mailinglist
+        WHERE advertised = true
+          ${listIdFilter}
+          ${searchFilter}
+      `,
+      prisma.$queryRaw<Array<ListRow>>`
+        SELECT
+          list_name, mail_host, list_id, display_name, description, advertised, volume,
+          (SELECT COUNT(*) FROM member WHERE member.list_id = mailinglist.list_id) as member_count
+        FROM mailinglist
+        WHERE advertised = true
+          ${listIdFilter}
+          ${searchFilter}
+        ${ordering}
+        LIMIT ${ITEMS_PER_PAGE}
+        OFFSET ${offset}
+      `,
     ]);
+    const totalSize = Number(countResult[0]?.count ?? 0);
+    return {
+      totalSize,
+      allCount,
+      totalPages: Math.ceil(totalSize / ITEMS_PER_PAGE),
+      mailingLists: results.map(mapToMailingList),
+    };
   } catch (error) {
     console.error("searchMailLists ERROR:", error);
-    return { totalSize: 0, totalPages: 0, mailingLists: [] };
+    return { ...empty, allCount };
   }
-  return {
-    totalSize: totalCount,
-    totalPages: Math.ceil(totalCount / ITEMS_PER_PAGE),
-    mailingLists: results.map(mapToMailingList),
-  };
 }
