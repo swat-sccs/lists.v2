@@ -32,7 +32,9 @@ export const MailList = ({ mailingLists, userData }: MailListProps) => {
 
     if (result.status === "success" || result.status === "pending") {
       setLoadingListId(null);
-      // A pending Mailman confirmation is already an accepted subscription request.
+      if (result.status === "pending") {
+        alert("Your subscription request was sent. Check your email for a confirmation, or wait for a list owner to approve it.");
+      }
       router.refresh();
     } else {
       setLoadingListId(null);
@@ -43,10 +45,12 @@ export const MailList = ({ mailingLists, userData }: MailListProps) => {
     setLoadingListId(listId);
     const result = await Unsubscribe(listId);
 
-    if (result.status == "success") {
+    if (result.status === "success" || result.status === "pending") {
       setLoadingListId(null);
-      // Optionally, refresh the page or update state to reflect the new subscription
-      window.location.reload();
+      if (result.status === "pending") {
+        alert("Your unsubscribe request was sent. Check your email for a confirmation, or wait for a list owner to approve it.");
+      }
+      router.refresh();
     } else {
       setLoadingListId(null);
       alert("Failed to unsubscribe from the mailing list. Please try again.");
